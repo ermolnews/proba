@@ -168,6 +168,12 @@ select:focus-visible {
 
 .sheet-body { padding-right: 8px; }
 
+.sheet-body::after {
+  content: "";
+  display: block;
+  clear: both;
+}
+
 .ribbon {
   position: sticky;
   top: 0;
@@ -312,6 +318,74 @@ select:focus-visible {
 }
 
 .page-no { margin-left: 0.4em; }
+
+.drawing {
+  float: right;
+  width: min(46%, 200px);
+  margin: 0 0 8px 10px;
+}
+
+.drawing img {
+  display: block;
+  width: 100%;
+  height: auto;
+  mix-blend-mode: multiply;
+}
+
+#recipe-form .intro,
+#recipe-form h2,
+#recipe-form .list-field {
+  width: calc(100% - min(46%, 200px) - 12px);
+}
+
+#recipe-form .steps-field,
+#recipe-form .note {
+  clear: both;
+  width: 100%;
+}
+
+.picker,
+.picker-sets,
+.picker-grid {
+  width: min(100%, 460px);
+  margin: 0 auto;
+}
+
+.picker { padding: 8px 12px 0; }
+
+.picker-label {
+  margin: 0 0 6px;
+  text-align: center;
+  color: var(--muted);
+}
+
+.picker-sets,
+.picker-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: center;
+}
+
+.picker-grid { margin-top: 8px; }
+
+.pick {
+  width: 92px;
+  padding: 3px;
+  border: 2px solid transparent;
+  border-radius: 12px;
+  background: rgba(255, 248, 238, 0.55);
+}
+
+.pick img {
+  display: block;
+  width: 100%;
+  height: 72px;
+  object-fit: cover;
+  border-radius: 8px;
+}
+
+.pick.is-chosen { border-color: var(--red); }
 
 .shot {
   position: relative;

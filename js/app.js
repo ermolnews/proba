@@ -1,4 +1,5 @@
 import { parseRecipeText } from "./parse.js";
+import { drawingById, drawingForText } from "./drawings.js";
 import {
   deleteChapter,
   deleteRecipe,
@@ -174,6 +175,7 @@ function captureDraft() {
   state.draft.note = read("note");
   const source = document.querySelector('[name="source"]');
   if (source) state.draft.source = source.value;
+  rememberDrawing(state.draft.title);
 }
 
 function draftHasText() {
@@ -239,13 +241,21 @@ function askText({ title, value = "", confirm = "Сохранить", multiline 
   return ask({ kind: "text", title, value, confirm, cancel: "Отмена", multiline });
 }
 
-function photoFigure(photo, title, editable) {
-  return `
-    <figure class="shot ${photo.kind === "dish" ? "dish" : "side"}">
-      <img src="${esc(photo.url)}" alt="${esc(title || "Фото рецепта")}">
-      ${editable ? `<button type="button" class="remove-photo" data-action="remove-photo" data-id="${esc(photo.id)}" aria-label="Убрать фото">×</button>` : ""}
-    </figure>
-  `;
+function drawingFigure(id) {
+  const drawing = drawingById(id);
+  if (!drawing) return "";
+  return `<figure class="drawing"><img src="${esc(drawing.file)}" alt="${esc(drawing.name)}"></figure>`;
+}
+
+function rememberDrawing(title) {
+  const drawing = drawingForText(title);
+  if (state.draft && drawing) state.draft.drawingId = drawing.id;
+  const img = document.querySelector("#recipe-form .drawing img");
+  if (img && drawing && img.getAttribute("src") !== drawing.file) {
+    img.src = drawing.file;
+    img.alt = drawing.name;
+  }
+  return drawing;
 }
 
 function viewCover() {
@@ -336,14 +346,12 @@ function viewRead() {
   const recipe = state.recipes.find((item) => item.id === state.reading.ids[state.reading.index]);
   if (!recipe) return viewToc();
   const chapters = chapterNames(recipe.chapterIds);
-  const dish = state.photos.find((photo) => photo.kind === "dish");
-  const sides = state.photos.filter((photo) => photo.kind !== "dish");
   const blocks = [];
   if (chapters) blocks.push(`<p class="kicker">${esc(chapters)}</p>`);
   blocks.push(`<h1 class="sheet-title">${esc(recipe.title)}</h1>`);
   if (recipe.subtitle) blocks.push(`<p class="sheet-sub">${esc(recipe.subtitle)}</p>`);
+  blocks.push(drawingFigure(drawingForText(recipe.title).id));
   if (recipe.intro) blocks.push(`<p class="intro">${esc(recipe.intro)}</p>`);
-  if (dish) blocks.push(photoFigure(dish, recipe.title, false));
   if (recipe.ingredients?.length) {
     blocks.push(`<h2>Ингредиенты</h2><ul class="ings">${recipe.ingredients.map((line) => `<li>${esc(line)}</li>`).join("")}</ul>`);
   }
@@ -351,7 +359,6 @@ function viewRead() {
     blocks.push(`<ol class="steps">${recipe.steps.map((line) => `<li>${esc(line)}</li>`).join("")}</ol>`);
   }
   if (recipe.note) blocks.push(`<p class="note">${esc(recipe.note)}</p>`);
-  if (sides.length) blocks.push(`<div class="sides">${sides.map((photo) => photoFigure(photo, recipe.title, false)).join("")}</div>`);
   const meta = [formatDate(recipe.createdAt), SOURCE_LINE[recipe.source] || ""].filter(Boolean).join(" · ");
   const pageNo = state.reading.ids.length > 1 ? `<span class="page-no">${state.reading.index + 1}</span>` : "";
   if (meta || pageNo) blocks.push(`<p class="colophon">${esc(meta)}${pageNo}</p>`);
@@ -377,19 +384,9 @@ function viewRead() {
 
 function viewEdit() {
   const draft = state.draft;
-  const dish = draft.photos.find((photo) => photo.kind === "dish");
-  const sides = draft.photos.filter((photo) => photo.kind !== "dish");
   const chapters = state.chapters.map((chapter) => `
     <button type="button" class="chip" data-action="toggle-chapter" data-id="${esc(chapter.id)}" aria-pressed="${draft.chapterIds.includes(chapter.id) ? "true" : "false"}">${esc(chapter.name)}</button>
   `).join("");
-  const pending = state.pendingShot ? `
-    <div class="pending">
-      <img src="${esc(state.pendingShot.url)}" alt="Прочитанный скрин">
-      <button type="button" data-action="keep-shot" data-kind="side">Приложить скрин</button>
-      <button type="button" data-action="keep-shot" data-kind="dish">Как фото блюда</button>
-      <button type="button" data-action="drop-shot">Не прикладывать</button>
-    </div>
-  ` : "";
 
   return `
     <div class="stage">
@@ -398,16 +395,12 @@ function viewEdit() {
         <div id="recipe-form" class="sheet-body">
           <textarea class="sheet-title" name="title" rows="1" maxlength="80" placeholder="Название блюда" autocapitalize="sentences">${esc(draft.title)}</textarea>
           <textarea class="sheet-sub" name="subtitle" rows="1" maxlength="80" placeholder="короткое пояснение">${esc(draft.subtitle)}</textarea>
+          ${drawingFigure(drawingForText(draft.title).id)}
           <textarea class="intro" name="intro" rows="2" placeholder="пару слов о блюде">${esc(draft.intro)}</textarea>
-          ${dish ? photoFigure(dish, draft.title, true) : '<button type="button" class="photo-slot" data-action="add-dish">Фото блюда</button>'}
           <h2>Ингредиенты</h2>
           <textarea class="list-field" name="ingredients" rows="4" placeholder="каждый продукт с новой строки">${esc(draft.ingredientsText)}</textarea>
           <textarea class="steps-field" name="steps" rows="5" placeholder="каждый шаг с новой строки">${esc(draft.stepsText)}</textarea>
           <textarea class="note" name="note" rows="2" placeholder="заметка">${esc(draft.note)}</textarea>
-          <div class="sides">
-            ${sides.map((photo) => photoFigure(photo, draft.title, true)).join("")}
-            ${sides.length < 4 ? '<button type="button" class="add-side" data-action="add-side">Ещё фото</button>' : ""}
-          </div>
         </div>
       </article>
     </div>
@@ -420,8 +413,7 @@ function viewEdit() {
         </select>
       </label>
     </div>
-    ${pending}
-    <p class="hint">Скрин с печатным текстом заполнит страницу. Перед сохранением проверь слова.</p>
+    <p class="hint">Скрин с печатным текстом заполнит страницу. Рисунок сам встанет по названию блюда. Перед сохранением проверь слова.</p>
     <p class="status" ${state.busy ? "" : "hidden"}>${esc(state.busy)}</p>
     <div class="toolbar">
       <button type="button" data-action="ocr">Прочитать скрин</button>
@@ -551,6 +543,7 @@ function emptyDraft(chapterId) {
     source: "",
     chapterIds: chapterId ? [chapterId] : [],
     favorite: false,
+    drawingId: "calm",
     photos: [],
     createdAt: new Date().toISOString(),
   };
@@ -584,6 +577,7 @@ async function startEdit() {
     chapterIds: [...(recipe.chapterIds || [])],
     favorite: Boolean(recipe.favorite),
     createdAt: recipe.createdAt,
+    drawingId: drawingForText(recipe.title).id,
     photos: photos.map((photo) => ({
       id: photo.id,
       kind: photo.kind,
@@ -659,6 +653,7 @@ async function saveDraft() {
     note: draft.note.trim(),
     source: draft.source || "",
     chapterIds: [...draft.chapterIds],
+    drawingId: drawingForText(draft.title).id,
     favorite: Boolean(draft.favorite),
     createdAt: draft.createdAt,
     updatedAt: new Date().toISOString(),
@@ -668,7 +663,7 @@ async function saveDraft() {
     await syncPhotos(recipe.id, draft.photos);
   } catch (error) {
     console.error(error);
-    await tell("Не получилось сохранить страницу. Если фото много, убери лишний снимок и попробуй ещё раз.");
+    await tell("Не получилось сохранить страницу. Попробуй ещё раз.");
     return;
   }
   const index = state.recipes.findIndex((item) => item.id === recipe.id);
@@ -720,11 +715,10 @@ async function onOcrFile(file) {
     setStatus("Читаю скрин");
     const text = await recognizeCanvas(prepared.ocrCanvas);
     captureDraft();
-    holdShot(prepared.blob);
     if (!text.trim()) {
       setStatus("");
       render();
-      await tell("На скрине не удалось разобрать текст. Можно вставить его вручную или приложить сам снимок.");
+      await tell("На скрине не удалось разобрать текст. Можно вставить его вручную.");
       return;
     }
     if (draftHasText()) {
@@ -741,10 +735,6 @@ async function onOcrFile(file) {
   } catch (error) {
     console.error(error);
     setStatus("");
-    if (prepared?.blob) {
-      holdShot(prepared.blob);
-      render();
-    }
     await tell(error.userMessage || "Не получилось прочитать скрин. Проверь, что на нём печатный текст, или вставь текст вручную.");
   } finally {
     setStatus("");
@@ -893,7 +883,7 @@ async function onBackupFile(file) {
 
 function helpText() {
   const lines = [
-    "Копия — это один файл со всеми страницами и фото. Сохрани его в «Файлы». Если удалить иконку с экрана «Домой», айфон может стереть книгу. Из копии её можно вернуть.",
+    "Копия — это один файл со всеми страницами. Сохрани его в «Файлы». Если удалить иконку с экрана «Домой», айфон может стереть книгу. Из копии её можно вернуть.",
     "Поставить на айфон: открой эту страницу в Safari, нажми «Поделиться» и выбери «На экран Домой». После этого книга открывается без интернета.",
     "Скрин с печатным текстом читается на самом телефоне. Рукопись и декоративные буквы лучше поправить руками.",
   ];
@@ -1028,7 +1018,7 @@ async function onClick(event) {
   if (action === "cancel-edit") {
     const recipeId = state.draft?.id;
     const isNew = state.draft?.isNew;
-    if (draftHasText() || state.draft?.photos.length) {
+    if (draftHasText() || state.draft?.photos.length || state.draft?.drawingId) {
       const ok = await askConfirm("Закрыть страницу без сохранения?");
       if (!ok) return;
     }
@@ -1210,6 +1200,7 @@ app.addEventListener("input", (event) => {
     target.style.height = `${target.scrollHeight}px`;
   }
   captureDraft();
+  if (target.name === "title") rememberDrawing(target.value);
 });
 
 document.addEventListener("keydown", (event) => {
